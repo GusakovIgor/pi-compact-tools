@@ -1701,10 +1701,20 @@ function bindHiddenThinkingController() {
 		getFgAnsi: () => "",
 	});
 	const controller = new ThinkingCycleController(pi);
+	assert.ok(transform);
+	const transformers = [transform];
+	initTheme("dark", false);
+	const blocks = ["First", "Second"].map((title) => new AssistantMessageComponent({
+		content: [{ type: "thinking", thinking: `## **${title} summary**\n\n${title} detail.` }],
+		stopReason: "stop",
+	} as never, true, undefined, undefined, undefined, transformers));
+	let hideThinking = true;
 	controller.bind({
 		ui: {
 			theme,
-			setHiddenThinkingLabel: () => {},
+			setHiddenThinkingLabel: (label: string) => {
+				for (const block of blocks) block.setHiddenThinkingLabel(label);
+			},
 			onTerminalInput: (handler: typeof terminalInput) => {
 				terminalInput = handler;
 				return () => {};
@@ -1712,12 +1722,20 @@ function bindHiddenThinkingController() {
 		},
 	} as unknown as ExtensionContext);
 	return {
-		render: (markdown: string) => transform?.(markdown, {
-			messageType: "assistant-thinking",
-			isStreaming: false,
-			availableWidth: 80,
+		render: () => blocks.map((block) => block.render(80).map(stripTerminalSequences).join("\n").trim()),
+		clickFirst: () => blocks[0]!.handleMouse({
+			type: "click", button: "left", x: 1, y: 1, screenX: 1, screenY: 1, width: 80, height: 2,
+			shift: false, alt: false, ctrl: false,
 		}),
-		pressCtrlT: () => terminalInput?.("\x14"),
+		pressCtrlT: () => {
+			const result = terminalInput?.("\x14");
+			if (!result?.consume) {
+				// Pi's native action flips the global setting and clears click overrides.
+				hideThinking = !hideThinking;
+				for (const block of blocks) block.setHideThinkingBlock(hideThinking);
+			}
+			return result;
+		},
 		dispose: () => {
 			controller.dispose();
 			if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
@@ -1727,29 +1745,35 @@ function bindHiddenThinkingController() {
 	};
 }
 
-test("shows the thinking summary when Pi reveals a hidden block without Ctrl+T", () => {
-	const thinking = "## **Check the implementation**\n\nInspect the renderer.";
+test("click reveals only one thinking summary without advancing the global Ctrl+T cycle", () => {
 	const harness = bindHiddenThinkingController();
 	try {
-		// A click on the hidden label flips Pi's per-block visibility override; the extension
-		// is never told, so the block reaches the transformer while its phase is still hidden.
-		assert.match(harness.render(thinking) ?? "", /Check the implementation/);
+		assert.deepEqual(harness.render(), ["Thinking...", "Thinking..."]);
+		assert.equal(harness.clickFirst()?.handled, true);
+		assert.deepEqual(harness.render(), ["First summary", "Thinking..."]);
+
+		assert.equal(harness.pressCtrlT(), undefined);
+		assert.deepEqual(harness.render(), ["First summary", "Second summary"]);
 		assert.deepEqual(harness.pressCtrlT(), { consume: true });
-		assert.match(harness.render(thinking) ?? "", /Inspect the renderer\./);
+		const [first, second] = harness.render();
+		assert.match(first!, /First detail\./);
+		assert.match(second!, /Second detail\./);
+		assert.deepEqual(harness.pressCtrlT(), { consume: true });
+		assert.deepEqual(harness.render(), ["First summary", "Second summary"]);
+		assert.equal(harness.pressCtrlT(), undefined);
+		assert.deepEqual(harness.render(), ["Thinking...", "Thinking..."]);
 	} finally {
 		harness.dispose();
 	}
 });
 
-test("shows the thinking summary after Pi's native toggle reveals a block that started hidden", () => {
-	const thinking = "## **Check the implementation**\n\nInspect the renderer.";
+test("the first native Ctrl+T can reveal summaries before any thinking has been rendered", () => {
 	const harness = bindHiddenThinkingController();
 	try {
-		// No transformer ran yet, so the first Ctrl+T is left to Pi's native visibility toggle.
 		assert.equal(harness.pressCtrlT(), undefined);
-		assert.match(harness.render(thinking) ?? "", /Check the implementation/);
+		assert.deepEqual(harness.render(), ["First summary", "Second summary"]);
 		assert.deepEqual(harness.pressCtrlT(), { consume: true });
-		assert.match(harness.render(thinking) ?? "", /Inspect the renderer\./);
+		assert.match(harness.render()[0]!, /First detail\./);
 	} finally {
 		harness.dispose();
 	}
