@@ -1681,6 +1681,104 @@ test("leaves Ctrl+T to Pi's visibility toggle when thinking has no detail", () =
 	controller.dispose();
 });
 
+function bindHiddenThinkingController() {
+	const agentDir = mkdtempSync(join(tmpdir(), "compact-tools-thinking-"));
+	writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ hideThinkingBlock: true }));
+	const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = agentDir;
+	let transform: ((markdown: string, context: any) => string) | undefined;
+	let terminalInput: ((data: string) => { consume?: boolean } | undefined) | undefined;
+	const pi = {
+		on: () => {},
+		registerMarkdownTransformer: (handler: typeof transform) => {
+			transform = handler;
+		},
+	} as unknown as ExtensionAPI;
+	const theme = fakeTheme({
+		fg: (_color: string, text: string) => text,
+		bold: (text: string) => text,
+		italic: (text: string) => text,
+		getFgAnsi: () => "",
+	});
+	const controller = new ThinkingCycleController(pi);
+	assert.ok(transform);
+	const transformers = [transform];
+	initTheme("dark", false);
+	const blocks = ["First", "Second"].map((title) => new AssistantMessageComponent({
+		content: [{ type: "thinking", thinking: `## **${title} summary**\n\n${title} detail.` }],
+		stopReason: "stop",
+	} as never, true, undefined, undefined, undefined, transformers));
+	let hideThinking = true;
+	controller.bind({
+		ui: {
+			theme,
+			setHiddenThinkingLabel: (label: string) => {
+				for (const block of blocks) block.setHiddenThinkingLabel(label);
+			},
+			onTerminalInput: (handler: typeof terminalInput) => {
+				terminalInput = handler;
+				return () => {};
+			},
+		},
+	} as unknown as ExtensionContext);
+	return {
+		render: () => blocks.map((block) => block.render(80).map(stripTerminalSequences).join("\n").trim()),
+		clickFirst: () => blocks[0]!.handleMouse({
+			type: "click", button: "left", x: 1, y: 1, screenX: 1, screenY: 1, width: 80, height: 2,
+			shift: false, alt: false, ctrl: false,
+		}),
+		pressCtrlT: () => {
+			const result = terminalInput?.("\x14");
+			if (!result?.consume) {
+				// Pi's native action flips the global setting and clears click overrides.
+				hideThinking = !hideThinking;
+				for (const block of blocks) block.setHideThinkingBlock(hideThinking);
+			}
+			return result;
+		},
+		dispose: () => {
+			controller.dispose();
+			if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+			else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+			rmSync(agentDir, { recursive: true, force: true });
+		},
+	};
+}
+
+test("click reveals only one thinking summary without advancing the global Ctrl+T cycle", () => {
+	const harness = bindHiddenThinkingController();
+	try {
+		assert.deepEqual(harness.render(), ["Thinking...", "Thinking..."]);
+		assert.equal(harness.clickFirst()?.handled, true);
+		assert.deepEqual(harness.render(), ["First summary", "Thinking..."]);
+
+		assert.equal(harness.pressCtrlT(), undefined);
+		assert.deepEqual(harness.render(), ["First summary", "Second summary"]);
+		assert.deepEqual(harness.pressCtrlT(), { consume: true });
+		const [first, second] = harness.render();
+		assert.match(first!, /First detail\./);
+		assert.match(second!, /Second detail\./);
+		assert.deepEqual(harness.pressCtrlT(), { consume: true });
+		assert.deepEqual(harness.render(), ["First summary", "Second summary"]);
+		assert.equal(harness.pressCtrlT(), undefined);
+		assert.deepEqual(harness.render(), ["Thinking...", "Thinking..."]);
+	} finally {
+		harness.dispose();
+	}
+});
+
+test("the first native Ctrl+T can reveal summaries before any thinking has been rendered", () => {
+	const harness = bindHiddenThinkingController();
+	try {
+		assert.equal(harness.pressCtrlT(), undefined);
+		assert.deepEqual(harness.render(), ["First summary", "Second summary"]);
+		assert.deepEqual(harness.pressCtrlT(), { consume: true });
+		assert.match(harness.render()[0]!, /First detail\./);
+	} finally {
+		harness.dispose();
+	}
+});
+
 test("detects whether provider thinking includes expandable detail", () => {
 	assert.equal(hasThinkingDetail("Planning integration harness testing"), false);
 	assert.equal(hasThinkingDetail("Summary\n\nDetailed reasoning"), true);

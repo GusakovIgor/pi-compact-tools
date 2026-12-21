@@ -215,11 +215,14 @@ export class ThinkingCycleController {
 			if (!enabled() || context.messageType !== "assistant-thinking") return markdown;
 			const sections = splitThinkingSections(markdown);
 			this.hasToggleableThinking ||= sectionsHaveDetail(sections);
+			// Pi transforms only visible blocks, including a single block revealed by a click.
+			// Render that block's summary without advancing the keyboard's global cycle.
+			const view = this.phase === "hidden" ? "summary" : thinkingViewForPhase(this.phase);
 			const theme = this.theme;
 			const detailTextPrefix = theme?.getFgAnsi("thinkingText");
 			// Derived once per transform: the rail is drawn for every wrapped line of detail.
 			const rail = theme ? chromePainter(theme) : undefined;
-			return renderThinkingSections(sections, thinkingViewForPhase(this.phase), context.availableWidth, {
+			return renderThinkingSections(sections, view, context.availableWidth, {
 				// Keep thinking chrome neutral across themes: effort-level and border colors can
 				// be intentionally vivid and are not content hierarchy colors.
 				styleSummary: theme ? (summary) => theme.fg("text", theme.bold(summary)) : undefined,
@@ -264,9 +267,12 @@ export class ThinkingCycleController {
 			// Kitty-capable macOS terminals report held keys as repeat events. Treating
 			// those as presses can skip detail before the user sees it.
 			if (input === "release" || input === "repeat") return { consume: true };
-			// With no provider-supplied detail, leave Ctrl+T to Pi's normal
-			// visible/hidden toggle instead of inserting an identical detail phase.
-			if (!this.hasToggleableThinking) return undefined;
+			// With no detail, let Pi toggle visibility as usual but keep our phase in sync.
+			// In particular, no transformer has run yet when the session starts hidden.
+			if (!this.hasToggleableThinking) {
+				this.phase = this.phase === "hidden" ? "summary" : "hidden";
+				return undefined;
+			}
 			this.phase = nextThinkingPhase(this.phase);
 			if (this.phase === "detail" || this.phase === "summary-after-detail") {
 				// Visible-to-visible transitions are owned by this extension. Rebuild the
