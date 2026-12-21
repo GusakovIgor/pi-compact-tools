@@ -1,4 +1,12 @@
 {
+  "0.18.1": {
+    "New": [],
+    "Fix": [
+      "Show the summary when a hidden Thinking block is clicked, without advancing the global Ctrl+T cycle.",
+      "Reduce ANSI output in the animated working label and skip redundant updates when consecutive frames match."
+    ],
+    "Deprecated": []
+  },
   "0.18.0": {
     "New": [
       "Add independent thinking and working configuration switches so Compact, Claude, and Codex tool rows can be used with Pi's native thinking display, Ctrl+T behavior, spinner, and working message.",

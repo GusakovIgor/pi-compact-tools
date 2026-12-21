@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1]
+
+### Fix
+
+- Show the summary when a hidden Thinking block is clicked, without advancing the global Ctrl+T cycle.
+- Reduce ANSI output in the animated working label and skip redundant updates when consecutive frames match.
+
 ## [0.18.0]
 
 ### New
