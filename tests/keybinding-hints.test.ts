@@ -58,7 +58,8 @@ for (const style of ["claude", "codex"]) test(`${style}: real Pi 1.5 rows inject
 		setKeybindings(new KeybindingsManager({ "app.tools.expand": "alt+e" }));
 		const row = makeRow("bash", `host-key-${style}`, { command: "seq 20" }, harness.definitions.get("bash"));
 		row.updateResult({ ...text(Array.from({ length: 20 }, (_, index) => `line ${index}`).join("\n")), isError: false } as never);
-		assert.match(row.render(100).map(stripTerminalSequences).join("\n"), /alt\+e to expand/u);
+		const hint = process.platform === "darwin" ? /option\+e to expand/u : /alt\+e to expand/u;
+		assert.match(row.render(100).map(stripTerminalSequences).join("\n"), hint);
 	} finally { setKeybindings(previous); shutdown(harness); }
 });
 test.after(restoreClocks);
