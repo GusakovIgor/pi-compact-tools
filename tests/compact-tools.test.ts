@@ -29,7 +29,7 @@ import { compareVersions, releaseMarkdown, releaseSections, releasesToShow, show
 // These fixtures deliberately exercise the pre-1.5 fallback on every CI host.
 const showReleaseNotice = (...args: Parameters<typeof hostReleaseNotice>) => hostReleaseNotice(args[0], args[1], args[2], args[3], "1.4.0");
 import { isIntermediateAssistant, parseSilentArgument, patchRender, renderAnswerOnly, renderWithoutNotices, SilentModeController } from "../extensions/compact-tools-silent.ts";
-import { attachActivityToUserMessage, bottomAlignTranscript, dotIntensities, frameChanges, renderActivityDots, SilentActivityAnimator } from "../extensions/compact-tools-activity.ts";
+import { appendActivityRow, bottomAlignTranscript, dotIntensities, frameChanges, renderActivityDots, SilentActivityAnimator } from "../extensions/compact-tools-activity.ts";
 import { classifyShellCommand, claudeArgument, claudeCommand, claudeFailure, claudeOutcome, claudeTitle } from "../extensions/compact-tools-claude.ts";
 import { countGroup, EXPAND_HINT, groupChildren, groupFailures, groupHint, summarizeGroup, ToolGroupComponent, type ToolRowLike } from "../extensions/compact-tools-grouping.ts";
 import { languageFromPath, languageFromShebang, resolveLanguage } from "../extensions/compact-tools-language.ts";
@@ -474,7 +474,7 @@ test("runs a light along a line beneath the submitted prompt and removes it afte
 		assert.equal(visibleWidth(renderActivityDots(frame, 80, theme)[0]!), 12, `frame ${frame} keeps its width`);
 	}
 	// Pi's padding row stays inside the prompt box; the dots go on the row after it.
-	assert.deepEqual(attachActivityToUserMessage(["prompt", "\x1b]133;B\x07\x1b]133;C\x07    "], "dots"),
+	assert.deepEqual(appendActivityRow(["prompt", "\x1b]133;B\x07\x1b]133;C\x07    "], "dots"),
 		["prompt", "\x1b]133;B\x07\x1b]133;C\x07    ", "dots"]);
 	assert.deepEqual(bottomAlignTranscript(["prompt", "sweep"], 5), ["", "", "", "prompt", "sweep"]);
 	assert.deepEqual(bottomAlignTranscript(["prompt", "sweep"], 2), ["prompt", "sweep"]);

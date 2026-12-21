@@ -48,6 +48,40 @@ test("silent progress keeps text as calls stream in and hides thinking, tools an
 	} finally { shutdown(h); }
 });
 
+test("the running light follows the last visible progress message, not the prompt", async () => {
+	const h = await loadExtension({ mode: "silent", silentProgress: true }, { tui: true, idle: false });
+	const update = (assistant: AssistantMessageComponent, type: string, content: unknown[]) => {
+		const message = { role: "assistant", content };
+		h.handlers.get("message_update")!({ message, assistantMessageEvent: { type } });
+		assistant.updateContent(message as never, true);
+	};
+	const running = async () => {
+		// The animator selects its target at the end of the render pass.
+		h.chat.render(100);
+		await Promise.resolve();
+		return visible(h).map(line => /^━+$/u.test(line) ? "[running]" : line);
+	};
+	try {
+		h.chat.children = [new UserMessageComponent("Check files")];
+		assert.deepEqual(await running(), ["Check files", "[running]"]);
+		const expected = ["Check files"];
+		for (const message of ["Checking the files", "Running tests"]) {
+			const assistant = new AssistantMessageComponent();
+			h.chat.children.push(assistant);
+			const content = [thinking, { type: "text", text: message }];
+			update(assistant, "text_delta", content);
+			expected.push(message);
+			assert.deepEqual(visible(h), expected, "the light steps aside while text streams");
+			update(assistant, "toolcall_start", [...content, call]);
+			assert.deepEqual(await running(), [...expected, "[running]"]);
+		}
+		h.chat.children.push(new AssistantMessageComponent({ content: [thinking, call] } as never));
+		assert.deepEqual(await running(), [...expected, "[running]"], "a hidden turn cannot take the light");
+		h.handlers.get("agent_settled")!({});
+		assert.deepEqual(visible(h), expected);
+	} finally { shutdown(h); }
+});
+
 test("resumed rows follow fresh progress settings across /reload without losing the /silent override", async () => {
 	const row = new AssistantMessageComponent(handoff as never, true);
 	let h = await loadExtension({ silentProgress: true }, { tui: true, reason: "resume" });

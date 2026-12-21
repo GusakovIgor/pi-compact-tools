@@ -144,8 +144,8 @@ export function renderActivityDots(
 	return [" ".repeat(indent) + paintedBreath(theme, level)[frameIndex(frame)]!.slice(0, fitting).join("")];
 }
 
-/** Add the activity row directly beneath the prompt, keeping Pi's padding inside its box. */
-export function attachActivityToUserMessage(lines: string[], activity: string): string[] {
+/** Append the activity row without changing Pi's cached lines or message padding. */
+export function appendActivityRow(lines: string[], activity: string): string[] {
 	return [...lines, activity];
 }
 
@@ -155,8 +155,8 @@ interface ActivityState {
 	level?: ThinkingLevel;
 	theme?: Theme;
 	tui?: TUI;
-	target?: UserMessageComponent;
-	candidate?: UserMessageComponent;
+	target?: object;
+	candidate?: object;
 	selectionPending?: boolean;
 }
 
@@ -194,7 +194,7 @@ function isSpacer(component: unknown): boolean {
 /**
  * Pi keeps one blank row between the transcript and the editor: the widgets-above
  * area renders a lone spacer when no extension placed a widget there. While the
- * line animates it already separates the prompt from the editor, so that row
+ * line animates it already separates the transcript from the editor, so that row
  * would only push them apart. It is found by its fixed place among the TUI's
  * children, the same in regular and fullscreen mode, and left
  * alone whenever the layout differs or a real widget occupies it.
@@ -210,34 +210,34 @@ function patchEditorGap(tui: TUI): void {
 	}, [LEGACY_GAP_RENDER]);
 }
 
-/** Draw the activity row as part of the latest submitted user message. */
+/** Prompts and visible progress messages compete for one activity row in transcript order. */
+export function renderWithActivity(message: object, width: number, lines: string[]): string[] {
+	const state = sharedActivityState();
+	if (!state.active || lines.length === 0) return lines;
+	// Commit the last visible message after the current render pass, then
+	// repaint only if the target changed. Hidden handoffs never take the row.
+	state.candidate = message;
+	if (!state.selectionPending) {
+		state.selectionPending = true;
+		queueMicrotask(() => {
+			state.selectionPending = false;
+			if (!state.active || state.target === state.candidate) return;
+			state.target = state.candidate;
+			state.tui?.requestRender();
+		});
+	}
+	if (state.target !== message || !state.theme) return lines;
+	return appendActivityRow(lines, renderActivityDots(state.frame, width, state.theme, state.level)[0] ?? "");
+}
+
 function patchUserMessage(): boolean {
 	const prototype = UserMessageComponent?.prototype;
 	if (!prototype) return false;
-	return hookMethod(prototype, "render", "activity.userRender", (self: UserMessageComponent, args, original) => {
-		const state = sharedActivityState();
-		if (!state.active) return original.apply(self, args);
-		const lines: string[] = original.apply(self, args);
-		if (lines.length === 0) return lines;
-		// The transcript renders user messages in order. Commit the last one after
-		// the current render pass, then repaint only if the target changed.
-		state.candidate = self;
-		if (!state.selectionPending) {
-			state.selectionPending = true;
-			queueMicrotask(() => {
-				state.selectionPending = false;
-				if (!state.active || state.target === state.candidate) return;
-				state.target = state.candidate;
-				state.tui?.requestRender();
-			});
-		}
-		if (state.target !== self || !state.theme) return lines;
-		const width = args[0] as number;
-		return attachActivityToUserMessage(lines, renderActivityDots(state.frame, width, state.theme, state.level)[0] ?? "");
-	}, [LEGACY_USER_RENDER]);
+	return hookMethod(prototype, "render", "activity.userRender", (self, args, original) =>
+		renderWithActivity(self, args[0], original.apply(self, args)), [LEGACY_USER_RENDER]);
 }
 
-/** Animates beneath the latest submitted prompt during a silent turn. */
+/** Animates beneath the prompt or the latest visible progress during a silent turn. */
 export class SilentActivityAnimator {
 	private context: ExtensionContext | undefined;
 	private running = false;

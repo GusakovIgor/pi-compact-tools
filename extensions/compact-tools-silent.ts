@@ -12,7 +12,7 @@ import { Markdown, MouseRegion, Spacer, Text } from "@earendil-works/pi-tui";
 import { hookMethod } from "./compact-tools-hook.ts";
 import type { DisplayMode } from "./compact-tools-types.ts";
 import { captureViewport } from "./compact-tools-viewport.ts";
-import { SilentActivityAnimator } from "./compact-tools-activity.ts";
+import { renderWithActivity, SilentActivityAnimator } from "./compact-tools-activity.ts";
 
 const STATUS_KEY = "compact-tools";
 const WIDGET_KEY = "compact-tools-silent";
@@ -229,8 +229,10 @@ function publishOverrides(showIntermediateText: () => boolean): void {
 		// opted in, keep filtering that text just like a final answer.
 		assistant: (component: AssistantLike, width, render) => {
 			if (!silent()) return render(width);
-			if (isIntermediateAssistant(component) && !showIntermediateText()) return [];
-			return renderAnswerOnly(component, width, render);
+			const intermediate = isIntermediateAssistant(component);
+			if (intermediate && !showIntermediateText()) return [];
+			const lines = renderAnswerOnly(component, width, render);
+			return intermediate ? renderWithActivity(component, width, lines) : lines;
 		},
 		// Extension notices such as pi-web-access's "content ready" arrive between
 		// tool calls; they are progress, not answers.
