@@ -23,6 +23,8 @@ export interface CustomToolsConfig {
 
 export interface CompactToolsConfig {
 	mode: DisplayMode;
+	/** Keep ordinary assistant text from turns with tool calls in silent mode. */
+	silentProgress: boolean;
 	style: DisplayStyle;
 	tools: CompactToolName[];
 	/** Built-ins always have an entry; custom tools may, and otherwise use custom_tools.auto_compact. */

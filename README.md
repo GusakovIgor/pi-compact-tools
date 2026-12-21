@@ -41,7 +41,20 @@ Every style, including **off**, redraws existing rows immediately, even while to
 
 ## Silent mode
 
-Toggle with **`Ctrl+'`** or `/silent`; use `/silent on` and `/silent off` explicitly. Works with any style. It also hides thinking, intermediate assistant turns, and error/status notices; turn it off to inspect them.
+Toggle with **`Ctrl+'`** or `/silent`. By default, silent mode shows only your prompts and final answers. Use `/silent off` to restore the normal transcript.
+
+To also see **assistant progress messages**, add this to [your configuration](#configuration):
+
+```json
+{
+  "mode": "silent",
+  "silentProgress": true
+}
+```
+
+Assistant text stays visible as it streams, even when a tool call follows in the same message. This also works in resumed conversations. Tool calls, results, thinking blocks, and notices stay hidden.
+
+`silentProgress` defaults to `false` and only applies in silent mode. Omit `mode` if you prefer to turn silent mode on with `/silent on` instead of at startup. Run `/reload` after editing the file; it keeps your session’s `/silent on` or `/silent off` choice. To apply just the text preference live, reapply your current style (for example, `/compact-tools compact`).
 
 **During work:** hide tool rows while the activity light keeps moving and the answer still arrives. Turn it off to restore every row.
 
@@ -51,7 +64,7 @@ Toggle with **`Ctrl+'`** or `/silent`; use `/silent on` and `/silent off` explic
 
 ![A resumed session with 18 tool calls reduced to its two prompts and answers](https://raw.githubusercontent.com/nedleeds/pi-compact-tools/main/assets/silent-history.gif)
 
-This changes the display only—not the saved history or the model's context. Set `"mode": "silent"` to start sessions with it on.
+Silent mode changes only the display. It does not change saved history, model context, reasoning effort, or tool execution.
 
 ## Codemode summaries
 

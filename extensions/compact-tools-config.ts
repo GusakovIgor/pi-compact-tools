@@ -16,6 +16,7 @@ type JsonObject = Record<string, unknown>;
 
 export const DEFAULT_CONFIG: CompactToolsConfig = {
 	mode: "normal",
+	silentProgress: false,
 	style: "compact",
 	thinking: true,
 	working: true,
@@ -143,9 +144,10 @@ export function mergeConfig(base: CompactToolsConfig, value: unknown, path: stri
 	if (value.previewLines !== undefined && !isIntegerInRange(value.previewLines, 1, 100)) {
 		warn(path, "previewLines must be 1–100; using previous value");
 	}
+	const silentProgress = parseBoolean(value.silentProgress, base.silentProgress, "silentProgress", path);
 	const thinking = parseBoolean(value.thinking, base.thinking, "thinking", path);
 	const working = parseBoolean(value.working, base.working, "working", path);
-	return { mode, style, tools, auto_compact, custom_tools, previewLines, thinking, working };
+	return { mode, silentProgress, style, tools, auto_compact, custom_tools, previewLines, thinking, working };
 }
 
 function readJson(path: string): unknown {

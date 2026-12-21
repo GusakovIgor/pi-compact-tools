@@ -78,7 +78,7 @@ export function isIntermediateAssistant(component: AssistantLike): boolean {
 }
 
 /**
- * Render only an assistant turn's answer text. Pi builds a turn from three kinds
+ * Render only an assistant turn's ordinary text. Pi builds a turn from three kinds
  * of children: each thinking run, shown or collapsed to its label, is a
  * MouseRegion followed by a spacer; the answer is Markdown; and an error, abort,
  * or truncation notice is a spacer followed by a plain Text. The children are
@@ -88,7 +88,8 @@ export function isIntermediateAssistant(component: AssistantLike): boolean {
 export function renderAnswerOnly(component: AssistantLike, width: number, render: Render): string[] {
 	const container = component.contentContainer;
 	const children = container?.children;
-	if (!container || !Array.isArray(children)) return render(width);
+	// If Pi changes this layout, never fall back to an unfiltered tool handoff.
+	if (!container || !Array.isArray(children)) return isIntermediateAssistant(component) ? [] : render(width);
 	// Most renders have nothing to drop; skip building a filtered copy for them.
 	if (!children.some((child) => isKind(child, MouseRegion) || isKind(child, Text))) return render(width);
 	const kept: unknown[] = [];
@@ -219,16 +220,17 @@ function sharedOverrides(): RenderOverrides | undefined {
 	return (globalThis as typeof globalThis & { [OVERRIDES_KEY]?: RenderOverrides })[OVERRIDES_KEY];
 }
 
-function publishOverrides(): void {
+function publishOverrides(showIntermediateText: () => boolean): void {
 	const state = sharedState();
 	const silent = () => state.active && state.enabled;
 	(globalThis as typeof globalThis & { [OVERRIDES_KEY]?: RenderOverrides })[OVERRIDES_KEY] = {
 		tool: (_component, width, render) => silent() ? [] : render(width),
-		// Only the prompt and the answer remain: intermediate turns go entirely, and
-		// the final turn keeps its text but not its thinking or any stop notice.
+		// Pi adds tool calls to the same component that streamed the text. When
+		// opted in, keep filtering that text just like a final answer.
 		assistant: (component: AssistantLike, width, render) => {
 			if (!silent()) return render(width);
-			return isIntermediateAssistant(component) ? [] : renderAnswerOnly(component, width, render);
+			if (isIntermediateAssistant(component) && !showIntermediateText()) return [];
+			return renderAnswerOnly(component, width, render);
 		},
 		// Extension notices such as pi-web-access's "content ready" arrive between
 		// tool calls; they are progress, not answers.
@@ -253,8 +255,8 @@ export function parseSilentArgument(args: string, current: boolean): boolean | u
 	return undefined;
 }
 
-function installPatches(): boolean {
-	publishOverrides();
+function installPatches(showIntermediateText: () => boolean): boolean {
+	publishOverrides(showIntermediateText);
 	// Every patch is checked before any is relied on, so a partial host change
 	// cannot leave tool rows hidden while their surrounding turns remain visible.
 	// Normal mode pays one flag check per render and nothing else.
@@ -264,15 +266,19 @@ function installPatches(): boolean {
 	return tools && assistant && notices;
 }
 
-/** Hides tool rows, intermediate assistant turns, thinking, and extension notices; the working label carries progress instead. */
+/** Hides tool rows, thinking, notices and, by default, intermediate assistant turns. */
 export class SilentModeController {
 	private context: ExtensionContext | undefined;
 	private readonly activity: SilentActivityAnimator;
 
-	constructor(pi: ExtensionAPI, private readonly onVisible?: (ctx: ExtensionContext) => void) {
+	constructor(
+		pi: ExtensionAPI,
+		private readonly onVisible?: (ctx: ExtensionContext) => void,
+		private readonly showIntermediateText: () => boolean = () => false,
+	) {
 		this.activity = new SilentActivityAnimator(pi);
 		pi.registerCommand("silent", {
-			description: `(${SILENT_SHORTCUT}) Show only prompts and final answers`,
+			description: `(${SILENT_SHORTCUT}) Toggle silent mode to hide tools, thinking and notices`,
 			getArgumentCompletions: (prefix) => {
 				// Pi applies a shown completion on Enter instead of running the command, so a value
 				// already typed in full is not offered again: Enter then runs it the first time.
@@ -340,7 +346,7 @@ export class SilentModeController {
 
 	private apply(enabled: boolean): boolean {
 		const state = sharedState();
-		if (enabled && !installPatches()) {
+		if (enabled && !installPatches(this.showIntermediateText)) {
 			state.active = false;
 			state.enabled = false;
 			this.activity.setEnabled(false);

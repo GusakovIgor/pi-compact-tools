@@ -15,10 +15,15 @@
       "default": "compact"
     },
     "mode": {
-      "description": "normal shows every tool row. silent leaves only your prompts and the final answers: tool rows, in-between assistant turns, thinking, error and abort notices, extension notices, and Pi's own status lines are hidden while a light animates beneath the prompt. Ctrl+' or /silent toggles it for the current session, in any style.",
+      "description": "normal shows every tool row. silent shows prompts and final answers by default, hiding tool rows, thinking, and notices. Ctrl+' or /silent toggles it for the current session.",
       "type": "string",
       "enum": ["normal", "silent"],
       "default": "normal"
+    },
+    "silentProgress": {
+      "description": "In silent mode, also show ordinary assistant text from messages that contain tool calls. Tool calls, results, thinking, and notices stay hidden. Does not enable silent mode.",
+      "type": "boolean",
+      "default": false
     },
     "thinking": {
       "description": "Restyle thinking messages and cycle their display with Ctrl+T. False preserves Pi\u0027s native thinking rendering and keyboard behavior. Silent mode still hides thinking.",

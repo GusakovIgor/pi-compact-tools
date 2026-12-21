@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { install } from "@sinonjs/fake-timers";
-import { initTheme, ToolExecutionComponent, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Container, Text } from "@earendil-works/pi-tui";
+import { AssistantMessageComponent, initTheme, ToolExecutionComponent, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Container, stripTerminalSequences, Text } from "@earendil-works/pi-tui";
 import { theme } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import compactTools from "../extensions/compact-tools.ts";
 import { isSilent } from "../extensions/compact-tools-silent.ts";
@@ -100,6 +100,24 @@ function harness(publicAPI: boolean, initial = "claude", overrides: object = {})
 		},
 	};
 }
+
+test("reapplying a style updates silent progress on existing rows while busy", async () => {
+	const h = harness(true, "compact");
+	try {
+		await h.emit("session_start", { reason: "startup" });
+		h.chat.addChild(new AssistantMessageComponent({ content: [
+			{ type: "thinking", thinking: "Private" }, { type: "text", text: "Checking" },
+			{ type: "toolCall", id: "tool", name: "read", arguments: {} },
+		] } as never));
+		assert.deepEqual(h.chat.render(80), [], "the default hides the handoff");
+		for (const enabled of [true, false]) {
+			h.save("compact", { silentProgress: enabled });
+			await h.command("compact");
+			const lines = h.chat.render(80).map(line => stripTerminalSequences(line).trim()).filter(Boolean);
+			assert.deepEqual(lines, enabled ? ["Checking"] : []);
+		}
+	} finally { await h.close(); }
+});
 
 for (const publicAPI of [false, true]) for (const thinking of [false, true]) for (const working of [false, true]) {
 	test(`independent native UI switches apply live (public=${publicAPI}, thinking=${thinking}, working=${working})`, async () => {

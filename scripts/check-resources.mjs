@@ -38,6 +38,9 @@ for (const path of ["examples/compact-tools.json", "examples/compact-tools-2.jso
 }
 assert.equal(documents["examples/compact-tools.json"].auto_compact?.edit, false, "example must keep edit diffs visible");
 assert.equal(schema.properties?.previewLines?.default, 10);
+assert.equal(schema.properties?.silentProgress?.default, false);
+assert.ok(validate({ mode: "silent", silentProgress: true }));
+assert.ok(!validate({ silentProgress: "true" }));
 assert.ok(schema.properties?.auto_compact?.properties?.edit, "schema must describe per-tool auto_compact");
 for (const key of ["durationIndicators", "spinner"]) {
   assert.ok(!Object.hasOwn(schema.properties, key), `schema must not expose removed ${key}`);

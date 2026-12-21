@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import type {
 	AgentToolResult,
 	ExtensionAPI,
@@ -56,10 +57,10 @@ import { chromePainter, completionPainter, paintIndicator } from "./compact-tool
 import { ProgressController } from "./compact-tools-progress.ts";
 import { showReleaseNotice } from "./compact-tools-release.ts";
 import { ToolRuntime } from "./compact-tools-runtime.ts";
-import { SilentModeController } from "./compact-tools-silent.ts";
+import { isSilent, SilentModeController } from "./compact-tools-silent.ts";
 import { attemptUI, createTranscriptRenderer, type UIFailure } from "./compact-tools-transcript.ts";
 import { ThinkingCycleController } from "./compact-tools-thinking.ts";
-import { ViewportKeeper } from "./compact-tools-viewport.ts";
+import { captureViewport, ViewportKeeper } from "./compact-tools-viewport.ts";
 import {
 	SUPPORTED_TOOL_SET,
 	toolExpandKey,
@@ -625,13 +626,15 @@ function configure(_pi: ExtensionAPI, cwd?: string, projectTrusted = false, fail
  * Apply a style saved by /compact-tools without reloading Pi. The compact, Claude, and
  * Codex styles share every tool registration and read the style as they draw, so the
  * configuration is swapped and each tool row on screen is drawn again, a running one
- * included. Thinking and working overrides can also change live; other configuration
- * changes require a reload.
+ * included. Thinking, working and silent text preferences can also change live;
+ * other configuration changes require a reload.
  */
 function applyStyle(cwd: string, trusted: boolean, failures: UIFailure[]): boolean {
 	const config = loadConfig(cwd, trusted);
 	const current = runtime.config;
-	if (JSON.stringify({ ...config, style: current.style, thinking: current.thinking, working: current.working }) !== JSON.stringify(current)) return false;
+	const { style, thinking, working, silentProgress } = current;
+	if (!isDeepStrictEqual({ ...config, style, thinking, working, silentProgress }, current)) return false;
+	if (isSilent() && config.silentProgress !== silentProgress) captureViewport();
 	runtime.configure(config);
 	registeredConfiguration = JSON.stringify([cwd, config]);
 	invalidateRowDecisions(failures);
@@ -669,7 +672,7 @@ export default function compactTools(pi: ExtensionAPI): void {
 	const thinkingCycle = new ThinkingCycleController(pi, () => runtime.config.style !== "off" && runtime.config.thinking);
 	const progress = new ProgressController(pi);
 	const viewport = new ViewportKeeper();
-	const silent = new SilentModeController(pi, showReleaseNotice);
+	const silent = new SilentModeController(pi, showReleaseNotice, () => runtime.config.silentProgress);
 	const groups = new ToolGroupController(runtime);
 	builtinStates = new WeakMap();
 	authorStates = new WeakMap();

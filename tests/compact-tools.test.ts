@@ -321,6 +321,8 @@ test("renders only an assistant turn's answer and restores the children", () => 
 	assert.deepEqual(renderAnswerOnly(failed, 40, renderFailed).map((row: string) => row.trim()), ["", "PARTIAL"]);
 	const errorOnly = { contentContainer: { children: [new Spacer(1), new Text("Error: 400", 1, 0)] } };
 	assert.deepEqual(renderAnswerOnly(errorOnly, 40, () => ["unexpected"]), []);
+	// An unrecognized host layout must not expose a whole tool handoff.
+	assert.deepEqual(renderAnswerOnly({ hasToolCalls: true }, 20, () => ["unfiltered"]), []);
 	// A plain answer is rendered unchanged.
 	assert.deepEqual(renderAnswerOnly({ contentContainer: { children: [line("A")] } }, 20, () => ["A"]), ["A"]);
 });
