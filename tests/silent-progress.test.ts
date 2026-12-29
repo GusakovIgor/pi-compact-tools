@@ -72,6 +72,14 @@ test("the running light follows the last visible progress message, not the promp
 			update(assistant, "text_delta", content);
 			expected.push(message);
 			assert.deepEqual(visible(h), expected, "the light steps aside while text streams");
+			if (message === "Running tests") {
+				content.push(thinking);
+				update(assistant, "thinking_start", content);
+				for (let frame = 0; frame < 5; frame++) {
+					assert.deepEqual(await running(), [...expected, "[running]"],
+						"the light stays below the latest text while thinking before its first tool call");
+				}
+			}
 			update(assistant, "toolcall_start", [...content, call]);
 			assert.deepEqual(await running(), [...expected, "[running]"]);
 		}

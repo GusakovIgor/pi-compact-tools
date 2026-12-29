@@ -225,14 +225,13 @@ function publishOverrides(showIntermediateText: () => boolean): void {
 	const silent = () => state.active && state.enabled;
 	(globalThis as typeof globalThis & { [OVERRIDES_KEY]?: RenderOverrides })[OVERRIDES_KEY] = {
 		tool: (_component, width, render) => silent() ? [] : render(width),
-		// Pi adds tool calls to the same component that streamed the text. When
-		// opted in, keep filtering that text just like a final answer.
 		assistant: (component: AssistantLike, width, render) => {
 			if (!silent()) return render(width);
-			const intermediate = isIntermediateAssistant(component);
-			if (intermediate && !showIntermediateText()) return [];
+			const showProgress = showIntermediateText();
+			if (!showProgress && isIntermediateAssistant(component)) return [];
 			const lines = renderAnswerOnly(component, width, render);
-			return intermediate ? renderWithActivity(component, width, lines) : lines;
+			// Thinking can resume after visible text but before Pi adds the first tool call.
+			return showProgress ? renderWithActivity(component, width, lines) : lines;
 		},
 		// Extension notices such as pi-web-access's "content ready" arrive between
 		// tool calls; they are progress, not answers.
